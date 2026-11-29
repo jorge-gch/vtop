@@ -34,8 +34,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     parser = build_parser()
     parser.parse_args(argv)
-    print(f"vtop {__version__} — Vital Top")
-    print("Interactive interface under development. Run 'vtop --help' for options.")
+
+    # Imported lazily so --version and --help stay fast and do not require a
+    # terminal-capable environment.
+    from vtop.app import VtopApp
+
+    VtopApp().run()
     return 0
 
 
