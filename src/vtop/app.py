@@ -285,11 +285,7 @@ class VtopApp(App[None]):
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         """Update the status bar and lazily load the newly visible section."""
         self._update_status()
-        try:
-            view = event.pane.query_one(SectionView)
-        except NoMatches:
-            return
-        view.ensure_loaded()
+        self._active_view().ensure_loaded()
 
     def on_app_blur(self, event: events.AppBlur) -> None:
         """Stop collecting while the terminal window is in the background."""
