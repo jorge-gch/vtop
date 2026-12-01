@@ -75,3 +75,33 @@ def test_cpu_view_refresh_grows_history(monkeypatch: pytest.MonkeyPatch) -> None
             assert len(sparkline.data or ()) >= initial_samples + 1
 
     asyncio.run(scenario())
+
+
+def test_cpu_view_reports_missing_per_core_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        cpu_view,
+        "get_cpu_info",
+        lambda: CpuInfo(
+            total_percent=0.0,
+            per_core_percent=(),
+            physical_cores=None,
+            logical_cores=1,
+            frequency=None,
+            temperature=None,
+        ),
+    )
+
+    async def scenario() -> None:
+        app = VtopApp(refresh_interval=0)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await pilot.press("2")
+            await pilot.pause()
+
+            cores = str(app.query_one("#cpu-cores", Static).render())
+            assert "No per-core data available" in cores
+            summary = str(app.query_one("#cpu-summary", Static).render())
+            assert "N/A" in summary
+
+    asyncio.run(scenario())

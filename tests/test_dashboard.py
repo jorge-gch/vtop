@@ -144,3 +144,55 @@ def test_dashboard_handles_unavailable_memory(monkeypatch: pytest.MonkeyPatch) -
             assert "unavailable" in str(app.query_one("#swap-details", Static).render())
 
     asyncio.run(scenario())
+
+
+def test_dashboard_renders_na_for_optional_metrics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        dashboard,
+        "get_system_info",
+        lambda: SystemInfo(
+            hostname="minimal-host",
+            distribution=Distribution(name="Linux", version="", pretty_name="Linux"),
+            kernel="6.1.0",
+            architecture="x86_64",
+            boot_time=None,
+            uptime_seconds=None,
+            load_average=None,
+            process_count=None,
+        ),
+    )
+    monkeypatch.setattr(
+        dashboard,
+        "get_cpu_info",
+        lambda: CpuInfo(
+            total_percent=0.0,
+            per_core_percent=(),
+            physical_cores=None,
+            logical_cores=1,
+            frequency=None,
+            temperature=None,
+        ),
+    )
+    monkeypatch.setattr(
+        dashboard,
+        "get_memory_info",
+        lambda: MemoryInfo(ram=None, swap=SwapInfo(0, 0, 0, 0.0)),
+    )
+
+    async def scenario() -> None:
+        app = VtopApp(refresh_interval=0)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await pilot.pause()
+
+            system_text = str(app.query_one("#system-details", Static).render())
+            assert "N/A" in system_text  # load and process count
+            assert "N/A" in str(app.query_one("#cpu-details", Static).render())
+
+            cpu_text = str(app.query_one("#cpu-details", Static).render())
+            assert "? physical / 1 logical" in cpu_text
+            assert "not configured" in str(app.query_one("#swap-details", Static).render())
+            assert "unavailable" in str(app.query_one("#ram-details", Static).render())
+
+    asyncio.run(scenario())

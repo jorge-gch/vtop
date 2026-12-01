@@ -115,3 +115,104 @@ def test_get_processes_against_real_system() -> None:
     assert all(
         process.runtime_seconds is None or process.runtime_seconds >= 0 for process in result
     )
+
+
+def test_get_process_details_maps_all_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = {
+        "pid": 55,
+        "ppid": 1,
+        "name": "worker",
+        "username": "alice",
+        "status": "running",
+        "cpu_percent": 25.5,
+        "memory_info": SimpleNamespace(rss=4096),
+        "memory_percent": 2.5,
+        "create_time": 900.0,
+        "cmdline": ["/usr/bin/worker", "--flag"],
+        "exe": "/usr/bin/worker",
+        "num_threads": 4,
+        "nice": 10,
+    }
+    monkeypatch.setattr(
+        processes.psutil,
+        "Process",
+        lambda pid: SimpleNamespace(as_dict=lambda **_kwargs: data),
+    )
+    monkeypatch.setattr(processes.time, "time", lambda: 1_000.0)
+
+    details = processes.get_process_details(55)
+
+    assert details is not None
+    assert details.pid == 55
+    assert details.ppid == 1
+    assert details.name == "worker"
+    assert details.username == "alice"
+    assert details.memory_rss_bytes == 4096
+    assert details.runtime_seconds == pytest.approx(100.0)
+    assert details.cmdline == ("/usr/bin/worker", "--flag")
+    assert details.executable == "/usr/bin/worker"
+    assert details.num_threads == 4
+    assert details.nice == 10
+
+
+def test_get_process_details_uses_fallbacks_for_inaccessible_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = {"pid": 77}
+    monkeypatch.setattr(
+        processes.psutil,
+        "Process",
+        lambda pid: SimpleNamespace(as_dict=lambda **_kwargs: data),
+    )
+    monkeypatch.setattr(processes.time, "time", lambda: 1_000.0)
+
+    details = processes.get_process_details(77)
+
+    assert details is not None
+    assert details.ppid is None
+    assert details.name == "PID 77"
+    assert details.username is None
+    assert details.cmdline == ()
+    assert details.runtime_seconds is None
+    assert details.nice is None
+
+
+def test_get_process_details_returns_none_for_missing_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_gone(**_kwargs: object) -> None:
+        raise psutil.NoSuchProcess(pid=3)
+
+    monkeypatch.setattr(
+        processes.psutil,
+        "Process",
+        lambda pid: SimpleNamespace(as_dict=raise_gone),
+    )
+
+    assert processes.get_process_details(3) is None
+
+
+def test_get_process_details_returns_none_on_denied_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def raise_denied(**_kwargs: object) -> None:
+        raise psutil.AccessDenied(pid=4)
+
+    monkeypatch.setattr(
+        processes.psutil,
+        "Process",
+        lambda pid: SimpleNamespace(as_dict=raise_denied),
+    )
+
+    assert processes.get_process_details(4) is None
+
+
+def test_get_process_details_against_real_system() -> None:
+    details = processes.get_process_details(os.getpid())
+
+    assert details is not None
+    assert details.pid == os.getpid()
+    assert details.name
+    assert details.runtime_seconds is not None
+    assert details.runtime_seconds >= 0
+    assert processes.get_process_details(2**31 - 1) is None

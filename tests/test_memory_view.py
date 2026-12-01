@@ -95,3 +95,27 @@ def test_memory_view_handles_unavailable_and_empty_swap(
             assert "unavailable" in str(app.query_one("#memory-swap-details", Static).render())
 
     asyncio.run(scenario())
+
+
+def test_memory_view_reports_swap_not_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        memory_view,
+        "get_memory_info",
+        lambda: MemoryInfo(
+            ram=_memory_info().ram,
+            swap=SwapInfo(total_bytes=0, used_bytes=0, free_bytes=0, percent=0.0),
+        ),
+    )
+
+    async def scenario() -> None:
+        app = VtopApp(refresh_interval=0)
+        async with app.run_test(size=(100, 30)) as pilot:
+            await pilot.press("3")
+            await pilot.pause()
+
+            assert "not configured" in str(app.query_one("#memory-swap-details", Static).render())
+            assert app.query_one("#memory-swap-bar", ProgressBar).progress == 0
+
+    asyncio.run(scenario())

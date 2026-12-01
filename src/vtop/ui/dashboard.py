@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from rich.markup import escape
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -19,10 +21,19 @@ from vtop.utils.helpers import (
     format_temperature,
 )
 
-__all__ = ["DashboardView"]
+__all__ = ["DashboardSnapshot", "DashboardView"]
 
 
-class DashboardView(SectionView):
+@dataclass(frozen=True, slots=True)
+class DashboardSnapshot:
+    """Bundle of the three collectors used by the dashboard."""
+
+    system: SystemInfo
+    cpu: CpuInfo
+    memory: MemoryInfo
+
+
+class DashboardView(SectionView[DashboardSnapshot]):
     """System overview section."""
 
     SECTION_ID = "dashboard"
@@ -60,21 +71,20 @@ class DashboardView(SectionView):
                     )
                     yield Static("Loading...", id="swap-details", classes="metric-detail")
 
-    def on_mount(self) -> None:
-        """Load data and take a second CPU sample shortly after mount."""
-        self.refresh_data()
-        self.set_timer(0.5, self.refresh_data)
+    def collect(self) -> DashboardSnapshot:
+        """Collect the system, CPU and memory snapshots off the UI thread."""
+        return DashboardSnapshot(
+            system=get_system_info(),
+            cpu=get_cpu_info(),
+            memory=get_memory_info(),
+        )
 
-    def refresh_data(self) -> None:
-        """Collect and render the current system overview."""
-        system_info = get_system_info()
-        cpu_info = get_cpu_info()
-        memory_info = get_memory_info()
-
-        self.query_one("#system-details", Static).update(self._render_system(system_info))
-        self.query_one("#cpu-details", Static).update(self._render_cpu(cpu_info))
-        self.query_one("#cpu-bar", ProgressBar).update(progress=cpu_info.total_percent)
-        self._render_memory(memory_info)
+    def render_data(self, data: DashboardSnapshot) -> None:
+        """Render a previously collected dashboard snapshot."""
+        self.query_one("#system-details", Static).update(self._render_system(data.system))
+        self.query_one("#cpu-details", Static).update(self._render_cpu(data.cpu))
+        self.query_one("#cpu-bar", ProgressBar).update(progress=data.cpu.total_percent)
+        self._render_memory(data.memory)
 
     def _render_system(self, info: SystemInfo) -> str:
         load = "N/A"

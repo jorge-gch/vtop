@@ -26,7 +26,7 @@ def _usage_color(percent: float) -> str:
     return "#22c55e"
 
 
-class CpuView(SectionView):
+class CpuView(SectionView[CpuInfo]):
     """CPU monitoring section."""
 
     SECTION_ID = "cpu"
@@ -54,14 +54,23 @@ class CpuView(SectionView):
                     yield Static("Per-core usage", classes="panel-title")
                     yield Static("Loading...", id="cpu-cores", classes="panel-body")
 
-    def on_mount(self) -> None:
-        """Load data and take a second CPU sample shortly after mount."""
-        self.refresh_data()
-        self.set_timer(0.5, self.refresh_data)
+    def ensure_loaded(self) -> None:
+        """Load the section and take a second sample for real CPU usage.
 
-    def refresh_data(self) -> None:
-        """Collect and render the current CPU snapshot."""
-        info = get_cpu_info()
+        ``psutil`` reports the CPU time elapsed since the previous call, so the
+        very first sample is always 0%. A short extra refresh gives the user a
+        meaningful reading without waiting for the regular refresh interval.
+        """
+        if not self.is_loaded:
+            super().ensure_loaded()
+            self.set_timer(0.5, self.refresh_data)
+
+    def collect(self) -> CpuInfo:
+        """Collect a CPU snapshot off the UI thread."""
+        return get_cpu_info()
+
+    def render_data(self, info: CpuInfo) -> None:
+        """Render a CPU snapshot and append it to the usage history."""
         self._history.append(info.total_percent)
 
         self.query_one("#cpu-summary", Static).update(self._render_summary(info))

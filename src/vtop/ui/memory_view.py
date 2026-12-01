@@ -6,14 +6,14 @@ from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import ProgressBar, Static
 
-from vtop.core.memory import RamInfo, SwapInfo, get_memory_info
+from vtop.core.memory import MemoryInfo, RamInfo, SwapInfo, get_memory_info
 from vtop.ui.base import SectionView
 from vtop.utils.helpers import format_bytes, format_percent
 
 __all__ = ["MemoryView"]
 
 
-class MemoryView(SectionView):
+class MemoryView(SectionView[MemoryInfo]):
     """Memory monitoring section."""
 
     SECTION_ID = "memory"
@@ -32,13 +32,12 @@ class MemoryView(SectionView):
                     yield ProgressBar(total=100, show_eta=False, id="memory-swap-bar")
                     yield Static("Loading...", id="memory-swap-details", classes="panel-body")
 
-    def on_mount(self) -> None:
-        """Load the initial memory snapshot."""
-        self.refresh_data()
+    def collect(self) -> MemoryInfo:
+        """Collect a RAM and SWAP snapshot off the UI thread."""
+        return get_memory_info()
 
-    def refresh_data(self) -> None:
-        """Collect and render RAM and SWAP usage."""
-        info = get_memory_info()
+    def render_data(self, info: MemoryInfo) -> None:
+        """Render a RAM and SWAP snapshot."""
         self._render_ram(info.ram)
         self._render_swap(info.swap)
 

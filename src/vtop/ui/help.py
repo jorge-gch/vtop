@@ -19,11 +19,21 @@ _HELP_TEXT = """\
 [bold]4[/]  Processes
 [bold]5[/]  Network
 
-[bold]R[/]   Refresh the active section
+[bold]R[/]   Refresh the active section (background)
+[bold]P[/]   Pause or resume automatic refresh
 [bold]F1[/]  Show this help
 [bold]Q[/]   Quit
 
-[#94a3b8]Press Esc, Q or F1 to close this window.[/]
+[bold #38bdf8]Processes[/]
+[bold]/[/]   Search by name or PID
+[bold]S[/]   Cycle sort: CPU, MEM, PID, NAME
+[bold]I[/]   Inspect the selected process
+[bold]T[/]   Send SIGTERM (asks confirmation)
+[bold]K[/]   Send SIGKILL (asks confirmation)
+
+[#94a3b8]The active section refreshes automatically. Collection runs in the
+background and pauses when the terminal is unfocused or a dialog is open.
+Enter keeps the filter; Esc clears it or closes a dialog.[/]
 """
 
 
