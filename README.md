@@ -207,8 +207,6 @@ gofmt -l cmd internal
 make check
 ```
 
-> **Note:** The original Python implementation is preserved untouched under `src/vtop/` and `tests/` for reference.
-
 ## Contributing
 
 Issues and pull requests are welcome. Before submitting changes, please run `make check` (`go vet`, `go test -race ./...`, and `gofmt`) and preserve the clean boundary between `internal/collector` and `internal/tui`.

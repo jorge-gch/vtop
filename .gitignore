@@ -1,36 +1,30 @@
-# Byte-compiled / optimized files
-__pycache__/
-*.py[cod]
-*$py.class
+# Go binaries and build artifacts
+/vtop
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
 
-# Virtual environments
-.venv/
-venv/
-env/
-ENV/
+# Go test and coverage artifacts
+*.test
+*.out
+coverage.out
+coverage.html
 
-# Packaging and build artifacts
-build/
-dist/
-*.egg-info/
-*.egg
-pip-wheel-metadata/
-.eggs/
-
-# Test, coverage and tooling caches
-.pytest_cache/
-.coverage
-.coverage.*
-htmlcov/
-.ruff_cache/
-.mypy_cache/
-.tox/
-.nox/
+# Go workspace files
+go.work
+go.work.sum
 
 # Environment and local configuration
 .env
 .env.*
 !.env.example
+
+# Local logs
+*.log
 
 # Editors and operating systems
 .idea/
@@ -39,15 +33,3 @@ htmlcov/
 *.swo
 .DS_Store
 Thumbs.db
-
-# Local logs and databases
-*.log
-*.sqlite
-*.sqlite3
-
-# Go binaries and coverage artifacts
-/vtop
-/bin/
-*.test
-coverage.out
-coverage.html

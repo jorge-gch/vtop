@@ -516,7 +516,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.net.searchOpen = true
 			return m, nil
 		}
-		// From any other section, '/' jumps to Processes and opens search (matching Python vtop).
+		// From any other section, '/' jumps to Processes and opens search.
 		var cmd tea.Cmd
 		if m.active != SectionProcesses {
 			var next tea.Model
