@@ -44,3 +44,10 @@ Thumbs.db
 *.log
 *.sqlite
 *.sqlite3
+
+# Go binaries and coverage artifacts
+/vtop
+/bin/
+*.test
+coverage.out
+coverage.html
