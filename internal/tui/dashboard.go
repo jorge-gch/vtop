@@ -146,10 +146,18 @@ func renderDashboardMemoryCard(styles Styles, info collector.MemoryInfo, width i
 			format.Bytes(r.TotalBytes, 1),
 			format.PercentValue(r.Percent, 1),
 		)
+		cachedStr := format.Bytes(r.CachedBytes, 1)
+		if r.CachedUnavailable {
+			cachedStr = "N/A"
+		}
+		buffersStr := format.Bytes(r.BuffersBytes, 1)
+		if r.BuffersUnavailable {
+			buffersStr = "N/A"
+		}
 		sub := styles.Muted.Render(fmt.Sprintf("      %s available  ·  %s cached  ·  %s buffers",
 			format.Bytes(r.AvailableBytes, 1),
-			format.Bytes(r.CachedBytes, 1),
-			format.Bytes(r.BuffersBytes, 1),
+			cachedStr,
+			buffersStr,
 		))
 		lines = append(lines, styles.RenderKV("RAM", 5, bar+"  "+detail), sub)
 	}

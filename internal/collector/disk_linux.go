@@ -1,3 +1,5 @@
+//go:build linux
+
 package collector
 
 import (
@@ -5,7 +7,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"syscall"
 
@@ -102,16 +103,7 @@ func (c *LinuxCollector) DiskUsage(ctx context.Context) []DiskUsage {
 		})
 	}
 
-	sort.Slice(disks, func(i, j int) bool {
-		if disks[i].Mountpoint == "/" {
-			return true
-		}
-		if disks[j].Mountpoint == "/" {
-			return false
-		}
-		return disks[i].Mountpoint < disks[j].Mountpoint
-	})
-
+	sortDisks(disks)
 	return disks
 }
 

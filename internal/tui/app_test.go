@@ -541,3 +541,40 @@ func TestHelpModalAndResponsiveThemes(t *testing.T) {
 		}
 	}
 }
+
+func TestUnavailablePlatformMetricsRenderNA(t *testing.T) {
+	fp := newFakeProvider()
+	fp.dashSnap.System.LoadAverage = nil
+	fp.dashSnap.CPU.Temperature = nil
+	fp.dashSnap.CPU.Breakdown.IOWaitUnavailable = true
+	fp.dashSnap.Memory.RAM.FreeUnavailable = true
+	fp.dashSnap.Memory.RAM.BuffersUnavailable = true
+	fp.dashSnap.Memory.RAM.CachedUnavailable = true
+	fp.cpuSnap = fp.dashSnap.CPU
+	fp.memSnap = fp.dashSnap.Memory
+
+	cfg := config.Default()
+	cfg.RefreshInterval = 0
+	m := NewModel(fp, cfg, nil)
+	m = execCmd(m, m.Init())
+
+	dashView := m.View()
+	if !strings.Contains(dashView, "N/A cached") || !strings.Contains(dashView, "N/A buffers") {
+		t.Errorf("expected N/A for unavailable cached/buffers on dashboard:\n%s", dashView)
+	}
+
+	var cmd tea.Cmd
+	m, cmd = sendKey(m, "2")
+	m = execCmd(m, cmd)
+	cpuView := m.View()
+	if !strings.Contains(cpuView, "io") || !strings.Contains(cpuView, "N/A") {
+		t.Errorf("expected io N/A on CPU view:\n%s", cpuView)
+	}
+
+	m, cmd = sendKey(m, "3")
+	m = execCmd(m, cmd)
+	memView := m.View()
+	if strings.Count(memView, "N/A") < 3 {
+		t.Errorf("expected N/A for Free, Cached, and Buffers on Memory view:\n%s", memView)
+	}
+}

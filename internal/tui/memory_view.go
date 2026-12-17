@@ -56,15 +56,28 @@ func renderRAMCard(styles Styles, ram *collector.RAMInfo, width int) string {
 	gauge := styles.RenderGauge(ram.Percent, barW) + " " +
 		styles.UsageStyle(ram.Percent).Bold(true).Render(format.PercentValue(ram.Percent, 1))
 
+	freeStr := format.Bytes(ram.FreeBytes, 1)
+	if ram.FreeUnavailable {
+		freeStr = "N/A"
+	}
+	cachedStr := format.Bytes(ram.CachedBytes, 1)
+	if ram.CachedUnavailable {
+		cachedStr = "N/A"
+	}
+	buffersStr := format.Bytes(ram.BuffersBytes, 1)
+	if ram.BuffersUnavailable {
+		buffersStr = "N/A"
+	}
+
 	lines := []string{
 		gauge,
 		"",
 		styles.RenderKV("Total", 10, styles.Value.Render(format.Bytes(ram.TotalBytes, 1))),
 		styles.RenderKV("Used", 10, styles.Value.Bold(true).Render(format.Bytes(ram.UsedBytes, 1))),
 		styles.RenderKV("Available", 10, styles.Success.Render(format.Bytes(ram.AvailableBytes, 1))),
-		styles.RenderKV("Free", 10, styles.Value.Render(format.Bytes(ram.FreeBytes, 1))),
-		styles.RenderKV("Cached", 10, styles.Muted.Render(format.Bytes(ram.CachedBytes, 1))),
-		styles.RenderKV("Buffers", 10, styles.Muted.Render(format.Bytes(ram.BuffersBytes, 1))),
+		styles.RenderKV("Free", 10, styles.Value.Render(freeStr)),
+		styles.RenderKV("Cached", 10, styles.Muted.Render(cachedStr)),
+		styles.RenderKV("Buffers", 10, styles.Muted.Render(buffersStr)),
 		styles.RenderKV("Usage", 10, styles.Accent.Render(format.PercentValue(ram.Percent, 1))),
 	}
 	return styles.RenderPanel("RAM", strings.Join(lines, "\n"), width)

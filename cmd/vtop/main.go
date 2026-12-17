@@ -1,5 +1,5 @@
 // Command vtop is a fast, keyboard-driven interactive real-time system monitor
-// for Linux terminals, written in Go.
+// for Linux and Windows terminals, written in Go.
 package main
 
 import (
@@ -23,7 +23,7 @@ import (
 )
 
 func main() {
-	provider := collector.NewLinuxCollector()
+	provider := collector.New()
 	code := run(os.Args[1:], os.Stdout, os.Stderr, provider, runTUI)
 	os.Exit(code)
 }

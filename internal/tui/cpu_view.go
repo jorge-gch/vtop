@@ -63,10 +63,14 @@ func renderCPUOverviewCard(styles Styles, info collector.CPUInfo, width int) str
 	}
 
 	b := info.Breakdown
+	ioVal := format.PercentValue(b.IOWait, 1)
+	if b.IOWaitUnavailable {
+		ioVal = "N/A"
+	}
 	breakdown := fmt.Sprintf("%s %s  %s %s  %s %s  %s %s",
 		styles.Success.Render("usr"), format.PercentValue(b.User, 1),
 		styles.Danger.Render("sys"), format.PercentValue(b.System, 1),
-		styles.Warning.Render("io"), format.PercentValue(b.IOWait, 1),
+		styles.Warning.Render("io"), ioVal,
 		styles.Muted.Render("idle"), format.PercentValue(b.Idle, 1),
 	)
 	lines = append(lines, "", styles.Label.Render("States")+" "+breakdown)

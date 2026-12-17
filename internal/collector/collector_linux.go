@@ -1,3 +1,5 @@
+//go:build linux
+
 package collector
 
 import (
@@ -31,12 +33,6 @@ type procCPUSample struct {
 	at    time.Time
 }
 
-type netDevSample struct {
-	rxBytes uint64
-	txBytes uint64
-	at      time.Time
-}
-
 // LinuxCollector gathers real system data from Linux /proc, /sys, and /etc.
 // All root paths and syscalls are injectable for deterministic unit tests.
 type LinuxCollector struct {
@@ -58,8 +54,7 @@ type LinuxCollector struct {
 	procMu      sync.Mutex
 	prevProcCPU map[int]procCPUSample
 
-	netMu      sync.Mutex
-	prevNetDev map[string]netDevSample
+	netRates *netRateTracker
 
 	userMu     sync.RWMutex
 	userCache  map[int]string
@@ -138,7 +133,7 @@ func NewLinuxCollector(opts ...Option) *LinuxCollector {
 		pageSize:    uint64(ps),
 		prevCoreCPU: make(map[int]cpuTickSample),
 		prevProcCPU: make(map[int]procCPUSample),
-		prevNetDev:  make(map[string]netDevSample),
+		netRates:    newNetRateTracker(),
 		userCache:   make(map[int]string),
 	}
 	for _, opt := range opts {
@@ -148,37 +143,16 @@ func NewLinuxCollector(opts ...Option) *LinuxCollector {
 }
 
 // Dashboard collects system, CPU, memory, disks, and network interface rates
-// concurrently using goroutines coordinated by a WaitGroup.
+// concurrently using the shared Dashboard fan-out helper.
 func (c *LinuxCollector) Dashboard(ctx context.Context) DashboardSnapshot {
-	var (
-		snap DashboardSnapshot
-		wg   sync.WaitGroup
+	return collectDashboard(
+		ctx,
+		c.SystemInfo,
+		c.CPUInfo,
+		c.MemoryInfo,
+		c.DiskUsage,
+		c.netInterfaceStats,
 	)
-
-	wg.Add(5)
-	go func() {
-		defer wg.Done()
-		snap.System = c.SystemInfo(ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		snap.CPU = c.CPUInfo(ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		snap.Memory = c.MemoryInfo(ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		snap.Disks = c.DiskUsage(ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		snap.Interfaces = c.netInterfaceStats(ctx)
-	}()
-	wg.Wait()
-
-	return snap
 }
 
 func (c *LinuxCollector) lookupUsername(uid int) string {

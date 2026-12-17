@@ -101,9 +101,14 @@ func (c Config) RefreshDuration() time.Duration {
 	return time.Duration(c.RefreshInterval * float64(time.Second))
 }
 
-// DefaultConfigPath returns the standard XDG config file path for vtop.
+// DefaultConfigPath returns the platform-appropriate config file path for vtop
+// ($XDG_CONFIG_HOME/vtop/config.json if set, otherwise os.UserConfigDir(),
+// e.g. ~/.config/vtop/config.json on Linux or %AppData%\vtop\config.json on Windows).
 func DefaultConfigPath() string {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
+		return filepath.Join(dir, "vtop", "config.json")
+	}
+	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
 		return filepath.Join(dir, "vtop", "config.json")
 	}
 	home, err := os.UserHomeDir()

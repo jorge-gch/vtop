@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -113,6 +114,11 @@ func renderProcessDetailModal(styles Styles, state detailModalState, width, heig
 			cmd = "—"
 		}
 
+		fdLabel := "OPEN FDS"
+		if runtime.GOOS == "windows" {
+			fdLabel = "HANDLES"
+		}
+
 		rows := [][2]string{
 			{"PID", fmt.Sprintf("%d", d.PID)},
 			{"PPID", ppid},
@@ -124,7 +130,7 @@ func renderProcessDetailModal(styles Styles, state detailModalState, width, heig
 			{"RUNTIME", format.Duration(d.RuntimeSeconds)},
 			{"THREADS", threads},
 			{"NICE", nice},
-			{"OPEN FDS", fds},
+			{fdLabel, fds},
 			{"DISK I/O", ioStr},
 			{"EXE", exe},
 			{"CWD", cwd},

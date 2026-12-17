@@ -145,3 +145,17 @@ func TestValidateRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultConfigPath(t *testing.T) {
+	customXDG := filepath.Join(t.TempDir(), "xdg")
+	t.Setenv("XDG_CONFIG_HOME", customXDG)
+	want := filepath.Join(customXDG, "vtop", "config.json")
+	if got := DefaultConfigPath(); got != want {
+		t.Errorf("DefaultConfigPath() with XDG_CONFIG_HOME = %q, want %q", got, want)
+	}
+
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if got := DefaultConfigPath(); got == "" || filepath.Base(got) != "config.json" {
+		t.Errorf("DefaultConfigPath() fallback = %q, expected .../vtop/config.json", got)
+	}
+}

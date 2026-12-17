@@ -1,3 +1,5 @@
+//go:build linux
+
 package collector
 
 import (
@@ -9,7 +11,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -94,32 +95,7 @@ func (c *LinuxCollector) NetworkInfo(ctx context.Context) NetworkInfo {
 		connections = append(connections, conn)
 	}
 
-	sort.Slice(connections, func(i, j int) bool {
-		a, b := connections[i], connections[j]
-		if a.Protocol != b.Protocol {
-			return a.Protocol < b.Protocol
-		}
-		if a.LocalPort != b.LocalPort {
-			return a.LocalPort < b.LocalPort
-		}
-		if a.LocalIP != b.LocalIP {
-			return a.LocalIP < b.LocalIP
-		}
-		if a.RemoteIP != b.RemoteIP {
-			return a.RemoteIP < b.RemoteIP
-		}
-		if a.RemotePort != b.RemotePort {
-			return a.RemotePort < b.RemotePort
-		}
-		ap, bp := 0, 0
-		if a.PID != nil {
-			ap = *a.PID
-		}
-		if b.PID != nil {
-			bp = *b.PID
-		}
-		return ap < bp
-	})
+	sortNetworkConnections(connections)
 
 	return NetworkInfo{
 		Connections: connections,
@@ -322,12 +298,7 @@ func (c *LinuxCollector) netInterfaceStats(ctx context.Context) []NetInterfaceSt
 	defer f.Close()
 
 	now := c.nowFunc()
-	type rawIface struct {
-		name    string
-		rxBytes uint64
-		txBytes uint64
-	}
-	var parsed []rawIface
+	var parsed []rawNetInterface
 
 	scanner := bufio.NewScanner(f)
 	lineNum := 0
@@ -350,48 +321,13 @@ func (c *LinuxCollector) netInterfaceStats(ctx context.Context) []NetInterfaceSt
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		parsed = append(parsed, rawIface{name: name, rxBytes: rx, txBytes: tx})
-	}
-
-	c.netMu.Lock()
-	defer c.netMu.Unlock()
-
-	out := make([]NetInterfaceStats, 0, len(parsed))
-	next := make(map[string]netDevSample, len(parsed))
-	for _, iface := range parsed {
-		var rxRate, txRate float64
-		if prev, ok := c.prevNetDev[iface.name]; ok {
-			dt := now.Sub(prev.at).Seconds()
-			if dt > 0 {
-				if iface.rxBytes >= prev.rxBytes {
-					rxRate = float64(iface.rxBytes-prev.rxBytes) / dt
-				}
-				if iface.txBytes >= prev.txBytes {
-					txRate = float64(iface.txBytes-prev.txBytes) / dt
-				}
-			}
-		}
-		next[iface.name] = netDevSample{rxBytes: iface.rxBytes, txBytes: iface.txBytes, at: now}
-		out = append(out, NetInterfaceStats{
-			Name:          iface.name,
-			RxBytes:       iface.rxBytes,
-			TxBytes:       iface.txBytes,
-			RxBytesPerSec: rxRate,
-			TxBytesPerSec: txRate,
+		parsed = append(parsed, rawNetInterface{
+			name:       name,
+			rxBytes:    rx,
+			txBytes:    tx,
+			isLoopback: name == "lo",
 		})
 	}
-	c.prevNetDev = next
 
-	sort.Slice(out, func(i, j int) bool {
-		// Put non-loopback active interfaces before loopback.
-		if out[i].Name == "lo" && out[j].Name != "lo" {
-			return false
-		}
-		if out[j].Name == "lo" && out[i].Name != "lo" {
-			return true
-		}
-		return out[i].Name < out[j].Name
-	})
-
-	return out
+	return c.netRates.update(parsed, now)
 }

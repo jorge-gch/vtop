@@ -4,29 +4,64 @@ package collector
 
 import (
 	"context"
+	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/jorge-gch/vtop/internal/format"
 )
 
+// SystemCollector collects host, OS, kernel, uptime, load, and process count data.
+type SystemCollector interface {
+	SystemInfo(ctx context.Context) SystemInfo
+}
+
+// CPUCollector collects total/per-core CPU utilization, topology, frequency, and temperature.
+type CPUCollector interface {
+	CPUInfo(ctx context.Context) CPUInfo
+}
+
+// MemoryCollector collects physical RAM and swap/pagefile metrics.
+type MemoryCollector interface {
+	MemoryInfo(ctx context.Context) MemoryInfo
+}
+
+// DiskCollector collects mounted filesystem/volume capacity metrics.
+type DiskCollector interface {
+	DiskUsage(ctx context.Context) []DiskUsage
+}
+
+// ProcessCollector enumerates running processes and inspects individual process details.
+type ProcessCollector interface {
+	Processes(ctx context.Context) []ProcessInfo
+	ProcessDetails(ctx context.Context, pid int) (*ProcessDetails, bool)
+}
+
+// NetworkCollector collects active TCP/UDP sockets and per-interface traffic rates.
+type NetworkCollector interface {
+	NetworkInfo(ctx context.Context) NetworkInfo
+}
+
+// ProcessSignaler delivers termination or control actions to a target PID.
+type ProcessSignaler interface {
+	SendSignal(pid int, sig Signal) ActionResult
+}
+
 // Provider defines the UI-independent contract for system monitoring and
 // process control. Implementations must tolerate partial read failures and
 // permission errors gracefully without panicking.
 type Provider interface {
-	SystemInfo(ctx context.Context) SystemInfo
-	CPUInfo(ctx context.Context) CPUInfo
-	MemoryInfo(ctx context.Context) MemoryInfo
-	DiskUsage(ctx context.Context) []DiskUsage
-	Processes(ctx context.Context) []ProcessInfo
-	ProcessDetails(ctx context.Context, pid int) (*ProcessDetails, bool)
-	NetworkInfo(ctx context.Context) NetworkInfo
+	SystemCollector
+	CPUCollector
+	MemoryCollector
+	DiskCollector
+	ProcessCollector
+	NetworkCollector
+	ProcessSignaler
 	Dashboard(ctx context.Context) DashboardSnapshot
-	SendSignal(pid int, sig Signal) ActionResult
 }
 
-// Distribution identifies the Linux distribution from /etc/os-release.
+// Distribution identifies the operating system name and version.
 type Distribution struct {
 	Name       string `json:"name"`
 	Version    string `json:"version"`
@@ -69,11 +104,12 @@ type CPUTemperature struct {
 
 // CPUBreakdown holds percentage breakdown of CPU time across execution states.
 type CPUBreakdown struct {
-	User   float64 `json:"user"`
-	System float64 `json:"system"`
-	IOWait float64 `json:"iowait"`
-	Idle   float64 `json:"idle"`
-	Steal  float64 `json:"steal"`
+	User              float64 `json:"user"`
+	System            float64 `json:"system"`
+	IOWait            float64 `json:"iowait"`
+	Idle              float64 `json:"idle"`
+	Steal             float64 `json:"steal"`
+	IOWaitUnavailable bool    `json:"iowait_unavailable,omitempty"`
 }
 
 // CPUInfo is an immutable snapshot of CPU usage and hardware capabilities.
@@ -90,16 +126,19 @@ type CPUInfo struct {
 
 // RAMInfo represents physical memory usage, including page cache and buffers.
 type RAMInfo struct {
-	TotalBytes     uint64  `json:"total_bytes"`
-	UsedBytes      uint64  `json:"used_bytes"`
-	AvailableBytes uint64  `json:"available_bytes"`
-	FreeBytes      uint64  `json:"free_bytes"`
-	CachedBytes    uint64  `json:"cached_bytes"`
-	BuffersBytes   uint64  `json:"buffers_bytes"`
-	Percent        float64 `json:"percent"`
+	TotalBytes         uint64  `json:"total_bytes"`
+	UsedBytes          uint64  `json:"used_bytes"`
+	AvailableBytes     uint64  `json:"available_bytes"`
+	FreeBytes          uint64  `json:"free_bytes"`
+	CachedBytes        uint64  `json:"cached_bytes"`
+	BuffersBytes       uint64  `json:"buffers_bytes"`
+	Percent            float64 `json:"percent"`
+	FreeUnavailable    bool    `json:"free_unavailable,omitempty"`
+	CachedUnavailable  bool    `json:"cached_unavailable,omitempty"`
+	BuffersUnavailable bool    `json:"buffers_unavailable,omitempty"`
 }
 
-// SwapInfo represents swap space usage.
+// SwapInfo represents swap or pagefile space usage.
 type SwapInfo struct {
 	TotalBytes uint64  `json:"total_bytes"`
 	UsedBytes  uint64  `json:"used_bytes"`
@@ -113,7 +152,7 @@ type MemoryInfo struct {
 	Swap *SwapInfo `json:"swap,omitempty"`
 }
 
-// DiskUsage represents usage of a mounted physical filesystem.
+// DiskUsage represents usage of a mounted physical filesystem or volume.
 type DiskUsage struct {
 	Device     string  `json:"device"`
 	Mountpoint string  `json:"mountpoint"`
@@ -138,12 +177,22 @@ type ProcessInfo struct {
 }
 
 // IsDangerous reports whether signaling this process merits an elevated warning
-// (PID <= 1 or owned by root/system).
+// (system/init PID or owned by root/SYSTEM/service accounts).
 func (p ProcessInfo) IsDangerous() bool {
-	if p.PID <= 1 {
+	if isProtectedSystemPID(p.PID) {
 		return true
 	}
-	return p.Username == "root" || p.Username == "ROOT" || p.Username == "system" || p.Username == "SYSTEM"
+	user := strings.ToUpper(strings.TrimSpace(p.Username))
+	if user == "" {
+		return false
+	}
+	switch user {
+	case "ROOT", "SYSTEM", "NT AUTHORITY\\SYSTEM",
+		"NT AUTHORITY\\LOCAL SERVICE", "NT AUTHORITY\\NETWORK SERVICE",
+		"LOCAL SERVICE", "NETWORK SERVICE":
+		return true
+	}
+	return strings.HasSuffix(user, "\\SYSTEM")
 }
 
 // ProcessDetails is a richer snapshot used by the Process Inspector modal.
@@ -167,18 +216,18 @@ type ProcessDetails struct {
 	WriteBytes     *uint64  `json:"write_bytes,omitempty"`
 }
 
-// Signal identifies a POSIX signal supported by the process manager.
+// Signal identifies a platform-independent process control signal.
 type Signal int
 
 const (
-	SigTERM Signal = Signal(syscall.SIGTERM)
-	SigKILL Signal = Signal(syscall.SIGKILL)
-	SigHUP  Signal = Signal(syscall.SIGHUP)
-	SigSTOP Signal = Signal(syscall.SIGSTOP)
-	SigCONT Signal = Signal(syscall.SIGCONT)
+	SigHUP  Signal = 1
+	SigKILL Signal = 9
+	SigTERM Signal = 15
+	SigCONT Signal = 18
+	SigSTOP Signal = 19
 )
 
-// Name returns the canonical POSIX signal name (e.g., "SIGTERM").
+// Name returns the canonical signal name (e.g., "SIGTERM").
 func (s Signal) Name() string {
 	switch s {
 	case SigTERM:
